@@ -14,6 +14,8 @@
 
 项目同时提供 Streamlit 网页入口。它复用与命令行完全相同的处理流程，支持浏览器上传多份 CSV、设置清洗/滤波/预警参数、查看批次汇总与三方向对比图，并下载 Word 报告、汇总 CSV 和完整 ZIP 结果包。
 
+面向普通 Windows 用户的完整下载、安装、快捷方式与操作说明见 [GNSS 网页版本地部署与使用教程](WINDOWS_WEB_GUIDE.md)。
+
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
