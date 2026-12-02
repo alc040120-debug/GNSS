@@ -1,0 +1,111 @@
+GNSS 边坡形变监测：原始位移、滑动平均与卡尔曼滤波对比
+适用版本：三模式 none / moving_average / kalman
+
+一、先明确比较对象
+
+本文“原始位移”是经过字段校验、质量筛选和 3σ 清洗后，由统一 ECEF 基准转换得到的 ENU 位移，不包含已剔除记录。none 直接选择这组位移；moving_average 选择后向滑动平均；kalman 选择位移—速度常速度模型的递推估计。
+
+三种模式均计算并输出全部三组对比结果。模式只决定 selected_summary.csv 的统计序列和明细中的 *_filtered_mm 别名；summary.csv 始终统计原始位移。每个方向的图片固定为原始、滑动平均、卡尔曼三个并排子图。告警始终检查清洗后未滤波的原始位移，红三角仅标在原始子图；不能用更平滑的曲线取消已经发生的原始超限事件。
+
+GPS/GNSS 可以提供滑坡位移与速度信息。USGS 对 Slumgullion 滑坡的多年 GPS 与伸缩仪观测发现速度存在季节变化，并讨论了降雨、融雪及地下水的联系[3]。因此，本项目把缓慢趋势、突变与采样时间作为比较因素；这属于方法选择分析，并不构成特定边坡的失稳预测。
+
+二、滑动平均：直观，但窗口会改变响应
+
+NIST 给出的移动平均用当前及此前若干观测的均值构成平滑序列[1]。本项目使用后向 W 点等权平均，不读取未来观测；开头不足 W 点时取已有点，默认 W=5。
+
+窗口按“有效点数”而非固定时间计算。对于每小时采样的 5 点窗口，完整窗口覆盖当前及此前 4 小时；若中间缺测，同样 5 点可能跨越数天。程序不插值，也不按时间间隔给窗口内各点加权。因此，不规则采样下“同样 5 点”的平滑时长不固定。
+
+对无噪声的等间隔线性位移 d(t)=a+v*t，完整后向窗口的均值对应早于当前 (W-1)*Δt/2 的位置。这是对本实现的直接推导：窗口越大，线性趋势的时间滞后越长；它不是“真实位移变小”的证据。窗口启动阶段还会改变统计结果。
+
+阶跃发生时，滑动平均会把突变分散到后续多个窗口中；持续加速时，也可能低估当前变化幅度。它适合用作容易解释的趋势辅助图，但查看峰值、转折时刻和阈值超限应同时保留原始数据。
+
+若噪声相互独立、零均值且同方差，W 点平均的噪声方差为单点方差的 1/W；这是上述假设下的数学结果。GNSS 序列常不能直接满足这些假设，不能把这个比例当作现场精度承诺。
+
+三、卡尔曼滤波：模型与观测递推结合
+
+Welch 与 Bishop 的教程说明了卡尔曼滤波的预测—更新过程：用状态模型推进估计，再按预测与观测的不确定度组合新观测；过程噪声和观测噪声的设定影响结果，参数需要结合数据辨识[2]。本项目选择下面的具体模型；文献不为默认数值或任何边坡的效果背书。
+
+每个方向的状态为 x=[d, v]：d 的单位是 mm，v 的单位是 mm/day。东 E、北 N、向上 U 独立递推；沉降始终由 -U 得到。相邻保留历元的真实时间间隔 Δt 以天计：
+
+    F = [[1, Δt], [0, 1]]
+    H = [1, 0]
+    Q = q * [[Δt³/3, Δt²/2], [Δt²/2, Δt]]
+    R = r
+
+Q 对应连续白噪声加速度驱动下的常速度模型，q 是过程噪声谱密度，单位 mm²/day³。这里不能把 q 当作每一步固定的位移方差；采样间隔变化时 Q 也随之变化。
+
+首点用 x0=[z0, 0]、P0=diag(r, pv) 初始化，直接保留首点位移，不重复用同一观测更新。随后先预测，再用当前位移观测更新；协方差采用 Joseph 形式：
+
+    P = (I-KH) P_pred (I-KH)^T + K R K^T
+
+本实现是只使用当前及过去观测的前向滤波，没有使用未来数据的后向平滑。初始速度设为零，pv 表示对该速度假设的不确定度，因而起始阶段可能出现暂态。
+
+默认参数仅用于演示：
+    q  = 0.01 mm²/day³，必须是有限非负数；允许为 0。
+    r  = 1.0 mm²，必须是有限正数。
+    pv = 1.0 (mm/day)²，必须是有限正数。
+
+本项目不从 PDOP 自动生成 r，也不自动估计 q。三轴共用参数值，但分别计算；模型没有拟合三轴误差相关性。
+
+四、边坡观测中如何理解差异
+
+1. 缓慢、近似匀速变化
+   常速度模型显式包含速度，有条件地描述趋势；滑动平均直接平均位置。能否减少误差取决于模型与数据是否匹配，不由算法名称决定。none 便于保留和审查所有清洗后变化。
+
+2. 阶跃、转折或加速
+   平均窗口会摊平阶跃；常速度预测在加速或突然跳变时也可能失配和滞后。一般而言，增加 q 会允许模型更快调整，增加 r 会降低观测相对于预测的影响，但具体响应仍取决于采样间隔和协方差演化。不能只为曲线“好看”而调整参数，也不能假定卡尔曼一定比滑动平均及时。
+
+3. 随机噪声与系统偏差
+   两种方法都可能降低某些短期波动，但不会自动识别参考站漂移、坐标框架偏差或真实形变。USGS 的 GNSS 技术手册指出，多路径与反射环境、观测条件有关，短时实时观测可能不足以建模这些影响[4]。据此，本项目不把平滑当作多路径校正：有时间相关性或周期性的偏差可能仍被保留，或被当作运动吸收。
+
+4. 缺测与不规则时间
+   滑动平均按保留点数计；卡尔曼按真实 Δt 预测并调整 Q。程序只在已有有效历元输出，缺测时段没有新增观测或伪造记录。长间断后的常速度外推可能失配；q=0 还意味着不添加过程噪声，不能把这一设置解释为长间断期间没有不确定性。应核查恢复观测后的残差、突变与现场记录。
+
+5. 参数辨识与评价
+   优先用同一站点、同一基准和相同历元比较。可用稳定参考段或独立测量约束观测噪声，用历史变化、模拟真值及留出的验证时段检查动态响应。需要同时检查趋势偏差、峰值幅度、阶跃响应时间及真实异常保留情况。整段标准差包含真实运动，滤波后标准差较小不等于测量精度更高。
+
+6. 告警解释
+   三模式使用相同的原始绝对位移阈值，abs(d)>阈值才告警，等于阈值不告警；竖向沉降与抬升均检查。同历元多个方向超限分别记录。滤波用于比较与选定输出序列，不改变清洗规则或告警依据。此前被 3σ 清洗剔除的点也不会因选择某种滤波模式而恢复，真实突变仍须结合 rejected.csv 核查。
+
+五、运行与结果阅读
+
+主入口默认扫描项目 sample_data 目录直接子层的全部 CSV，扩展名大小写不敏感，不递归；按文件名排序并显示 i/total 进度。也可用 --input-dir 指定另一目录，或用位置参数只处理明确文件。每个输入单独清洗、计算和输出；坏文件记录原因后继续处理其余文件。
+
+示例（项目目录 PowerShell）：
+    .\.venv\Scripts\python.exe main.py --filter-mode kalman --filter-window 5 --kalman-process-noise 0.01 --kalman-measurement-noise 1 --kalman-initial-velocity-variance 1 --east-threshold 5 --north-threshold 3 --vertical-threshold 1.5 --output output_kalman
+
+批次根 output_kalman 中保存 batch_report.json 与 batch_errors.csv：前者列出总数、成功/失败、状态及逐文件结果，处理中逐步更新且 status=running；后者记录失败的文件、计划输出位置、错误类型与原因。没有失败时仍写空错误表。每个成功输入使用独立子目录，例如 output_kalman/sample_1/，其中包含：
+
+- summary.csv：原始位移统计，便于与历史结果比较。
+- selected_summary.csv：当前模式的统计，带 series 字段，等于 filter_comparison.csv 的对应子集；none 对应 original。
+- filter_comparison.csv：series=original / moving_average / kalman 三组统计；应按 source_file、分段窗口和 direction 对齐比较。
+- *_displacements.csv：原始列、*_moving_average_mm、*_kalman_mm；非 none 模式另有对应的 *_filtered_mm 别名。
+- *_east.png、*_north.png、*_settlement.png：各方向三个并排子图，原始子图保留红三角告警。
+- alarm_log.csv：与所选模式无关的原始位移超限事件。
+- filter_comparison.txt：基础说明来自项目根目录的 FILTER_COMPARISON.txt 模板；流水线追加该文件本次模式、窗口、卡尔曼参数和整体统计，写入其独立子目录中的 filter_comparison.txt。
+- processing_report.json：记录本次模式、窗口、卡尔曼参数、阈值与输出路径；selected_summary_path、filter_comparison_path、filter_explanation_path 分别指向选定统计、三组统计和本次文本说明。
+
+所有统计表的 rate_mm_per_day 都是对对应位移序列重新计算的 OLS 拟合速率，不是直接导出的卡尔曼内部速度状态。
+
+上例把批次保存到 output_kalman，各文件结果位于各自主干子目录；同主干的不同路径会增加稳定后缀。重复运行会覆盖同名生成结果，但不删除已有用户文件。失败子目录可能保留旧产物，应以本次 batch_report.json 为准。直接调用低层 run_pipeline 时仍写单一指定目录；不要把项目根目录传给它，以免生成说明与 FILTER_COMPARISON.txt 模板同名冲突。
+
+三组曲线都可用于比较，没有一种方法保证对所有站点、采样条件和形变阶段更优。项目默认参数与模拟样例用于复现计算行为；现场参数应依据观测质量和需要保留的变化尺度验证。
+
+参考资料（检索日期：2026-11-24）
+
+[1] NIST/SEMATECH e-Handbook of Statistical Methods, 6.4.2.1 Single Moving Average。
+    支持移动平均的一般定义；本文关于启动窗口、点数窗口及线性趋势滞后的内容依据本项目实现和公式推导。
+    https://www.itl.nist.gov/div898/handbook/pmc/section4/pmc421.htm
+
+[2] Welch, G.; Bishop, G. An Introduction to the Kalman Filter. University of North Carolina at Chapel Hill, TR 95-041, updated March 1, 2004。
+    使用 University of Texas at Austin 托管的原论文副本；支持预测—更新、噪声协方差与参数调节的一般原理。本项目的常速度模型、Joseph 更新与默认数值是具体实现选择。
+    https://www.cs.utexas.edu/~pstone/Courses/393Rfall18/readings/Welch%2BBishop-TR-95.pdf
+
+[3] Coe, J. A. et al. Seasonal movement of the Slumgullion landslide determined from global positioning system surveys and field instrumentation, July 1998–March 2002. Engineering Geology, 2003. USGS 出版记录与摘要。
+    支持滑坡 GPS 监测与速度随季节变化的场景；不用于声称本项目滤波参数已获得现场验证。
+    https://pubs.usgs.gov/publication/70026027
+    https://doi.org/10.1016/S0013-7952(02)00199-0
+
+[4] Rydlund, P. H., Jr.; Densmore, B. K. Methods of Practice and Guidelines for Using Survey-Grade Global Navigation Satellite Systems (GNSS) to Establish Vertical Datum in the United States Geological Survey. USGS Techniques and Methods 11-D1, 2012。
+    支持多路径误差及观测条件的讨论；本文关于两种简单滤波不自动消除系统偏差的判断来自模型能力分析。
+    https://pubs.usgs.gov/tm/11d1/tm11-D1.pdf

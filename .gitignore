@@ -1,0 +1,64 @@
+# Python environments and caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Monitoring data (case-insensitive extensions)
+*.[cC][sS][vV]
+*.[tT][sS][vV]
+/sample_data/
+/extreme_data/
+
+# Generated images and documents
+*.[pP][nN][gG]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[gG][iI][fF]
+*.[bB][mM][pP]
+*.[tT][iI][fF]
+*.[tT][iI][fF][fF]
+*.[wW][eE][bB][pP]
+*.[sS][vV][gG]
+*.[dD][oO][cC][xX]
+*.[pP][dD][fF]
+
+# Batch outputs and logs
+/output*/
+/log/
+/logs/
+*.[lL][oO][gG]
+*.[lL][oO][gG].*
+/.qa/
+
+# Retain baseline source required by optimization tests, not benchmark outputs
+/performance/*
+!/performance/baseline_20261125/
+!/performance/build_report.py
+/performance/baseline_20261125/sample_data/
+
+# Generated local test, audit, and progress records
+TEST_REPORT.txt
+AUDIT_TEST_REPORT.txt
+FEATURE_TEST_REPORT.txt
+RUNTIME_CHECK.txt
+/AUDIT_DETAILS.json
+/PROGRESS.txt
+batch_report.json
+processing_report.json
+
+# Editor, OS, and local environment files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini
+.env
+.env.*
