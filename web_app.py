@@ -55,7 +55,7 @@ st.markdown(
 
 st.caption(
     f"一次最多上传 {MAX_UPLOAD_FILES} 个 CSV，总大小不超过 "
-    f"{MAX_TOTAL_UPLOAD_BYTES // (1024 * 1024)} MB。文件仅用于本次计算，不会写入项目仓库。"
+    f"{MAX_TOTAL_UPLOAD_BYTES // (1024 * 1024)} MB。上传文件仅用于本次分析，处理完成后临时文件会自动清理。"
 )
 
 
