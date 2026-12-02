@@ -10,6 +10,20 @@
 
 仓库发布源码、配置、说明和数据生成脚本；**CSV 数据、图片、DOCX 报告、日志、缓存及历史测试产物不上传**，由用户在本地生成。滤波方法对比见 `FILTER_COMPARISON.txt`；配置详见第 11 节；批次总表与分级日志见第 12 节。本文默认数字均为配置文件初始值，修改配置后以新值为准。
 
+## 网页版快速使用
+
+项目同时提供 Streamlit 网页入口。它复用与命令行完全相同的处理流程，支持浏览器上传多份 CSV、设置清洗/滤波/预警参数、查看批次汇总与三方向对比图，并下载 Word 报告、汇总 CSV 和完整 ZIP 结果包。
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run web_app.py
+```
+
+浏览器会自动打开本地页面；如果没有自动打开，可访问终端显示的 Local URL。上传数据在每次分析的临时目录中处理，不会写入仓库，任务结束后即清理。
+
+部署到 Streamlit Community Cloud 时，选择本仓库、`main` 分支和入口文件 `web_app.py`。云端会读取根目录的 `requirements.txt` 与 `packages.txt` 安装 Python 依赖和中文字体；仓库更新后应用会自动重新部署。公开部署前请确认数据是否允许上传到第三方云服务，并根据实际站点标定滤波参数与告警阈值。
+
 ## 1. 环境与快速运行
 
 ### 依赖
